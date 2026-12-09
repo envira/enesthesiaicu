@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Enesthesia | ICU Monitor, Ventilator &amp; Pharmacology Simulator</title>
+
+  <!-- Separated Stylesheets -->
+  <link rel="stylesheet" href="css/base.css" />
+  <link rel="stylesheet" href="css/lobby.css" />
+  <link rel="stylesheet" href="css/workspace.css" />
+
+  <!-- Optional CDN helpers for Wireless Sync & QR Code (app works offline too) -->
+  <script defer src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script defer src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+
+  <!-- Separated Application Scripts (ordered for zero-build local & static cloud compatibility) -->
+  <script defer src="js/config.js"></script>
+  <script defer src="js/physiology.js"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/waveforms.js"></script>
+  <script defer src="js/sync.js"></script>
+  <script defer src="js/app.js"></script>
+</head>
+<body>
+
+  <!-- ====================================================================== -->
+  <!-- PAGE 1: HOME / LOBBY SCREEN                                            -->
+  <!-- ====================================================================== -->
+  <div id="lobby-view" class="lobby-view">
+    <header class="lobby-header">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 28 28" width="24" height="24" fill="none">
+            <rect x="2" y="2" width="24" height="24" rx="6" stroke="currentColor" stroke-width="2"/>
+            <polyline points="5,15 10,15 12.5,8 15.5,20 18,13 20,15 23,15" stroke="#22c55e" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-name">Enesthesia</div>
+          <div class="brand-sub">ICU CLINICAL SIMULATION SUITE</div>
+        </div>
+      </div>
+
+      <nav class="lobby-nav">
+        <button type="button" class="btn btn-ghost" id="btn-open-about">About &amp; Guide</button>
+        <button type="button" class="btn btn-ghost" id="btn-open-sync-help">Sync Setup</button>
+        <button type="button" class="btn btn-primary" id="btn-quick-demo">Launch Split-Screen Demo</button>
+      </nav>
+    </header>
+
+    <main class="lobby-main">
+      <!-- Hero + Live Animated Preview -->
+      <section class="lobby-hero">
+        <div class="hero-copy">
+          <span class="pill-tag">REAL-TIME ICU PHYSIOLOGY · v2.0 MODULAR</span>
+          <h1>Clinical simulation.<br /><span class="accent-text">Bedside, ventilator &amp; drugs in sync.</span></h1>
+          <p class="hero-desc">
+            Run realistic multiparameter patient monitoring coupled live with an ICU mechanical ventilator,
+            smart IV infusion pumps, stat rescue pharmacology, and dynamic arterial blood gas (ABG) modeling.
+            Project locally or stream live to student tablets via WebRTC or Firebase.
+          </p>
+          <div class="hero-badges">
+            <span class="mini-badge"><span class="dot dot-green"></span>60 FPS Crisp Waveforms</span>
+            <span class="mini-badge"><span class="dot dot-cyan"></span>Coupled Vent + ABG</span>
+            <span class="mini-badge"><span class="dot dot-amber"></span>IV Pumps &amp; Custom Drugs</span>
+            <span class="mini-badge"><span class="dot dot-blue"></span>WebRTC + Firebase Sync</span>
+          </div>
+        </div>
+
+        <div class="hero-preview-card">
+          <div class="preview-topbar">
+            <span class="preview-title">LIVE BEDSIDE PREVIEW</span>
+            <span class="preview-live"><span class="dot dot-green"></span>SIMULATION ACTIVE</span>
+          </div>
+          <div class="preview-canvas-wrap">
+            <canvas id="lobby-preview-canvas"></canvas>
+          </div>
+          <div class="preview-metrics">
+            <div class="pm-item"><span class="pm-lbl c-ecg">HR</span><strong class="c-ecg" id="prev-hr">78</strong></div>
+            <div class="pm-item"><span class="pm-lbl c-spo2">SpO₂</span><strong class="c-spo2" id="prev-spo2">98%</strong></div>
+            <div class="pm-item"><span class="pm-lbl c-art">ART</span><strong class="c-art" id="prev-art">122/76</strong></div>
+            <div class="pm-item"><span class="pm-lbl c-etco2">EtCO₂</span><strong class="c-etco2" id="prev-etco2">38</strong></div>
+            <div class="pm-item"><span class="pm-lbl c-paw">Paw</span><strong class="c-paw" id="prev-paw">22/8</strong></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Dual Action Cards: 01 Faculty / 02 Participant -->
+      <section class="lobby-cards">
+        <div class="action-card faculty-card">
+          <div class="card-step">01 / FACULTY INSTRUCTOR</div>
+          <h2>Create a live ICU session</h2>
+          <p>Control patient rhythms, ventilator modes, IV infusions, rescue boluses, and ICU crisis scenarios in real time.</p>
+
+          <div class="launch-grid">
+            <button type="button" class="btn btn-primary btn-lg" id="btn-create-split">
+              Start Split ICU Session
+              <small>Monitor + Ventilator + Faculty Controls</small>
+            </button>
+            <div class="launch-subrow">
+              <button type="button" class="btn btn-secondary" id="btn-create-monitor">Monitor Only</button>
+              <button type="button" class="btn btn-secondary" id="btn-create-vent">Ventilator Only</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="action-card participant-card">
+          <div class="card-step">02 / PARTICIPANT TABLET</div>
+          <h2>Join a bedside display</h2>
+          <p>Enter the 6-character session code from your instructor to view the live synced bedside monitor or ventilator.</p>
+
+          <form id="join-session-form" class="join-form">
+            <div class="form-row">
+              <label for="join-code-input">SESSION CODE</label>
+              <input id="join-code-input" type="text" maxlength="8" placeholder="e.g. K7M4P2" autocomplete="off" spellcheck="false" required />
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-row">
+                <label for="join-view-select">DISPLAY MODE</label>
+                <select id="join-view-select">
+                  <option value="split">Split (Monitor + Vent)</option>
+                  <option value="monitor">Monitor Only</option>
+                  <option value="vent">Ventilator Only</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <label for="join-sync-select">SYNC ENGINE</label>
+                <select id="join-sync-select">
+                  <option value="webrtc">WebRTC (Zero-DB)</option>
+                  <option value="firebase">Firebase Cloud</option>
+                  <option value="local">Local Browser Tab</option>
+                </select>
+              </div>
+            </div>
+
+            <button type="submit" class="btn btn-accent btn-lg">Join Live Monitor &rarr;</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- 4-Card Feature Overview Strip -->
+      <section class="feature-strip">
+        <div class="feature-tile">
+          <div class="ft-title c-ecg">Bedside Multiparameter Monitor</div>
+          <p>10 ECG rhythms, SpO₂ pleth, ICU IBP arterial line (zeroing, damping, PPV), capnography, CVP, NIBP, and draggable row heights.</p>
+        </div>
+        <div class="feature-tile">
+          <div class="ft-title c-paw">ICU Mechanical Ventilator</div>
+          <p>VC-CMV, PC-CMV, PRVC, and PSV with live RSBI, Paw/Flow/Volume scalars, P–V &amp; F–V loops, Insp/Exp holds, and 100% O₂ boost.</p>
+        </div>
+        <div class="feature-tile">
+          <div class="ft-title c-amber">Pharmacology &amp; Live ABG</div>
+          <p>7 titratable IV pumps, 8 stat rescue meds, custom drug builder, and real-time pH, PaCO₂, HCO₃⁻, BE, Lactate, and P/F ratio coupling.</p>
+        </div>
+        <div class="feature-tile">
+          <div class="ft-title c-spo2">Zero-Cost Classroom Sync</div>
+          <p>Instant popout tabs for projectors plus scannable QR codes over peer-to-peer WebRTC or Firebase Firestore for student tablets.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="lobby-footer">
+      <span><strong>SIMULATION ONLY · NOT FOR CLINICAL USE.</strong> Waveforms, ventilator mechanics, and pharmacology models are educational approximations.</span>
+      <span>Enesthesia ICU Suite · Modular Static Edition</span>
+    </footer>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- PAGE 2: WORKSPACE (MONITOR + VENTILATOR + FACULTY CONSOLE)             -->
+  <!-- ====================================================================== -->
+  <div id="workspace-view" class="workspace-view hidden">
+
+    <!-- Top Control Bar -->
+    <header class="ws-topbar">
+      <div class="ws-left">
+        <button type="button" class="btn btn-ghost btn-sm" id="btn-back-home" title="Return to Home Lobby">&larr; Home</button>
+        <div class="ws-brand">
+          <span class="ws-brand-name">Enesthesia</span>
+          <span class="session-badge" id="ws-session-badge">LOCAL</span>
+        </div>
+        <button type="button" class="sync-pill" id="btn-open-qr" title="Share QR Code &amp; Sync Settings">
+          <span class="dot dot-green" id="sync-status-dot"></span>
+          <span id="sync-status-text">Local Tab</span>
+        </button>
+      </div>
+
+      <div class="ws-center">
+        <div class="segmented-control" id="view-mode-switch" role="group" aria-label="Display Mode">
+          <button type="button" class="seg-btn active" data-view="split">Split</button>
+          <button type="button" class="seg-btn" data-view="monitor">Monitor</button>
+          <button type="button" class="seg-btn" data-view="vent">Vent</button>
+        </div>
+
+        <button type="button" class="btn btn-sm btn-coupled active" id="btn-toggle-coupled" title="Toggle live Vent-to-Monitor physiological coupling">
+          Coupled
+        </button>
+      </div>
+
+      <div class="ws-right">
+        <!-- Audio Toggle & Volume Popover Trigger -->
+        <div class="popover-anchor">
+          <div class="btn-group">
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-audio-toggle">Audio Off</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-volume-popover" title="Adjust Volumes">
+              <span id="vol-pct-label">75%</span> &#9662;
+            </button>
+          </div>
+          <div class="popover hidden" id="volume-popover">
+            <div class="popover-title">Audio &amp; Volume Controls</div>
+            <label class="slider-row">
+              <span>Master Volume <strong id="lbl-vol-master">75%</strong></span>
+              <input type="range" id="rng-vol-master" min="0" max="100" value="75" />
+            </label>
+            <label class="slider-row">
+              <span>QRS / SpO₂ Pulse <strong id="lbl-vol-qrs">70%</strong></span>
+              <input type="range" id="rng-vol-qrs" min="0" max="100" value="70" />
+            </label>
+            <label class="slider-row">
+              <span>Clinical Alarms <strong id="lbl-vol-alarm">80%</strong></span>
+              <input type="range" id="rng-vol-alarm" min="0" max="100" value="80" />
+            </label>
+            <div class="popover-actions">
+              <button type="button" class="btn btn-xs btn-secondary" id="btn-test-pulse">Test Pulse</button>
+              <button type="button" class="btn btn-xs btn-danger-outline" id="btn-test-alarm">Test Alarm</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alarm Silence -->
+        <button type="button" class="btn btn-sm btn-ghost" id="btn-silence-alarms" title="Silence alarms for 2 minutes">
+          Silence
+        </button>
+
+        <!-- Row Heights Popover Trigger -->
+        <div class="popover-anchor">
+          <button type="button" class="btn btn-sm btn-ghost" id="btn-heights-popover" title="Adjust monitor waveform row heights">
+            Heights &#9662;
+          </button>
+          <div class="popover hidden" id="heights-popover">
+            <div class="popover-title">Monitor Row Heights</div>
+            <div id="heights-sliders-container"></div>
+            <div class="popover-actions">
+              <button type="button" class="btn btn-xs btn-secondary" id="btn-reset-heights">Reset Equal</button>
+            </div>
+          </div>
+        </div>
+
+        <button type="button" class="btn btn-sm btn-ghost" id="btn-toggle-faculty">Hide Controls</button>
+        <button type="button" class="btn btn-sm btn-ghost" id="btn-fullscreen" title="Toggle Fullscreen">Fullscreen</button>
+      </div>
+    </header>
+
+    <!-- Main Workspace Body -->
+    <div class="ws-body" id="ws-body">
+
+      <!-- ================================================================ -->
+      <!-- PANEL A: BEDSIDE PATIENT MONITOR                                 -->
+      <!-- ================================================================ -->
+      <section class="monitor-pane" id="monitor-pane" aria-label="Bedside Patient Monitor">
+
+        <!-- Alarm Banner (hidden when clear) -->
+        <div class="alarm-banner hidden" id="alarm-banner">
+          <span class="alarm-badge" id="alarm-level-badge">ALARM</span>
+          <span class="alarm-text" id="alarm-message-text"></span>
+        </div>
+
+        <!-- Live ABG & Active Infusions Strip -->
+        <div class="abg-strip" id="abg-strip">
+          <div class="abg-cell"><span class="abg-k">pH</span><strong class="abg-v" id="abg-ph">7.40</strong></div>
+          <div class="abg-cell"><span class="abg-k">PaCO₂</span><strong class="abg-v" id="abg-paco2">40</strong></div>
+          <div class="abg-cell"><span class="abg-k">HCO₃⁻</span><strong class="abg-v" id="abg-hco3">24.0</strong></div>
+          <div class="abg-cell"><span class="abg-k">BE</span><strong class="abg-v" id="abg-be">0.0</strong></div>
+          <div class="abg-cell"><span class="abg-k">Lac</span><strong class="abg-v" id="abg-lac">1.1</strong></div>
+          <div class="abg-cell"><span class="abg-k">PaO₂</span><strong class="abg-v" id="abg-pao2">118</strong></div>
+          <div class="abg-cell"><span class="abg-k">P/F</span><strong class="abg-v" id="abg-pf">393</strong></div>
+        </div>
+
+        <div class="meds-strip hidden" id="active-meds-strip">
+          <span class="meds-strip-label">IV / MEDS</span>
+          <div class="meds-strip-pills" id="active-meds-pills"></div>
+        </div>
+
+        <!-- Proportional Full-Height Monitor Rows -->
+        <div class="monitor-rows" id="monitor-rows">
+
+          <!-- ROW 1: ECG -->
+          <div class="mon-row" id="row-ecg" data-row="ecg" style="flex: 1.15 1 0%;">
+            <div class="trace-box">
+              <div class="trace-overlay">
+                <span class="trace-tag c-ecg">II · 25 mm/s</span>
+                <span class="trace-sub" id="mon-rhythm-label">Normal Sinus Rhythm</span>
+              </div>
+              <canvas id="canvas-ecg"></canvas>
+            </div>
+            <div class="num-box" id="box-ecg">
+              <div class="num-head">
+                <span class="num-label c-ecg">HR</span>
+                <span class="num-unit">bpm</span>
+              </div>
+              <div class="num-val c-ecg" id="val-hr">78</div>
+              <div class="num-limits">50–120</div>
+            </div>
+          </div>
+
+          <div class="row-resizer" data-above="ecg" data-below="spo2" title="Drag to resize row height"></div>
+
+          <!-- ROW 2: SpO2 -->
+          <div class="mon-row" id="row-spo2" data-row="spo2" style="flex: 1.0 1 0%;">
+            <div class="trace-box">
+              <div class="trace-overlay">
+                <span class="trace-tag c-spo2">PLETH</span>
+                <span class="trace-sub" id="mon-spo2-sub">PI 3.8%</span>
+              </div>
+              <canvas id="canvas-spo2"></canvas>
+            </div>
+            <div class="num-box" id="box-spo2">
+              <div class="num-head">
+                <span class="num-label c-spo2">SpO₂</span>
+                <span class="num-unit">%</span>
+              </div>
+              <div class="num-val c-spo2" id="val-spo2">98</div>
+              <div class="num-limits">92–100</div>
+            </div>
+          </div>
+
+          <div class="row-resizer" data-above="spo2" data-below="ibp" title="Drag to resize row height"></div>
+
+          <!-- ROW 3: IBP (ART) -->
+          <div class="mon-row" id="row-ibp" data-row="ibp" style="flex: 1.05 1 0%;">
+            <div class="trace-box">
+              <div class="trace-overlay">
+                <span class="trace-tag c-art">ART (IBP)</span>
+                <span class="trace-sub" id="mon-ibp-scale-label">0–180 mmHg</span>
+                <span class="trace-sub c-amber hidden" id="mon-ibp-status-tag"></span>
+                <button type="button" class="inline-mini-btn" id="btn-bedside-zero-ibp" title="Zero arterial transducer to atmosphere">Zero</button>
+              </div>
+              <canvas id="canvas-ibp"></canvas>
+            </div>
+            <div class="num-box" id="box-ibp">
+              <div class="num-head">
+                <span class="num-label c-art">ART</span>
+                <span class="num-unit">mmHg</span>
+              </div>
+              <div class="num-val num-val-bp c-art" id="val-ibp">122/76</div>
+              <div class="num-subline">
+                <span>MAP <strong class="c-art" id="val-map">(91)</strong></span>
+                <span class="ppv-pill" id="val-ppv">PPV 7%</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="row-resizer" data-above="ibp" data-below="etco2" title="Drag to resize row height"></div>
+
+          <!-- ROW 4: EtCO2 -->
+          <div class="mon-row" id="row-etco2" data-row="etco2" style="flex: 0.95 1 0%;">
+            <div class="trace-box">
+              <div class="trace-overlay">
+                <span class="trace-tag c-etco2">CO₂</span>
+                <span class="trace-sub" id="mon-capno-label">0–60 mmHg · Normal</span>
+              </div>
+              <canvas id="canvas-etco2"></canvas>
+            </div>
+            <div class="num-box" id="box-etco2">
+              <div class="num-head">
+                <span class="num-label c-etco2">EtCO₂</span>
+                <span class="num-unit">mmHg</span>
+              </div>
+              <div class="num-val c-etco2" id="val-etco2">38</div>
+              <div class="num-subline">
+                <span>awRR <strong class="c-etco2" id="val-rr">14</strong>/m</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="row-resizer hidden" data-above="etco2" data-below="cvp" title="Drag to resize row height"></div>
+
+          <!-- ROW 5: Optional CVP -->
+          <div class="mon-row hidden" id="row-cvp" data-row="cvp" style="flex: 0.8 1 0%;">
+            <div class="trace-box">
+              <div class="trace-overlay">
+                <span class="trace-tag c-cvp">CVP</span>
+                <span class="trace-sub">0–20 mmHg</span>
+              </div>
+              <canvas id="canvas-cvp"></canvas>
+            </div>
+            <div class="num-box" id="box-cvp">
+              <div class="num-head">
+                <span class="num-label c-cvp">CVP</span>
+                <span class="num-unit">mmHg</span>
+              </div>
+              <div class="num-val c-cvp" id="val-cvp">7</div>
+              <div class="num-limits">2–12</div>
+            </div>
+          </div>
+
+          <div class="row-resizer" data-above="cvp" data-below="nibp" title="Drag to resize row height"></div>
+
+          <!-- ROW 6: NIBP + Core Temp Bottom Strip -->
+          <div class="mon-row mon-row-bottom" id="row-nibp" data-row="nibp" style="flex: 0.72 1 0%;">
+            <div class="nibp-panel">
+              <div class="nibp-left">
+                <span class="num-label c-nibp">NIBP</span>
+                <span class="nibp-val c-nibp" id="val-nibp">120/74</span>
+                <span class="nibp-map" id="val-nibp-map">(89) mmHg</span>
+                <span class="nibp-time" id="val-nibp-time">@ --:--</span>
+              </div>
+              <button type="button" class="btn btn-xs btn-secondary" id="btn-cycle-nibp">Cycle NIBP</button>
+            </div>
+            <div class="temp-panel">
+              <span class="num-label c-temp">TEMP</span>
+              <strong class="temp-val c-temp" id="val-temp">36.8°C</strong>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- PANEL B: ICU MECHANICAL VENTILATOR                               -->
+      <!-- ================================================================ -->
+      <section class="vent-pane" id="vent-pane" aria-label="ICU Mechanical Ventilator">
+
+        <div class="vent-header">
+          <div class="vent-mode-bar">
+            <span class="vent-title">VENTILATOR</span>
+            <div class="mode-pills" id="vent-mode-pills">
+              <button type="button" class="mode-pill active" data-mode="VC-CMV">VC-CMV</button>
+              <button type="button" class="mode-pill" data-mode="PC-CMV">PC-CMV</button>
+              <button type="button" class="mode-pill" data-mode="PRVC">PRVC</button>
+              <button type="button" class="mode-pill" data-mode="PSV">PSV</button>
+            </div>
+          </div>
+          <div class="vent-maneuvers">
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-insp-hold" title="Perform 2.5s Inspiratory Hold to measure Pplat &amp; Cstat">Insp Hold</button>
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-exp-hold" title="Perform 2.5s Expiratory Hold to measure Total/Auto-PEEP">Exp Hold</button>
+            <button type="button" class="btn btn-xs btn-cyan-outline" id="btn-o2-boost" title="Deliver 100% FiO2 suction/pre-oxygenation boost for 60s">100% O₂</button>
+            <button type="button" class="btn btn-xs btn-ghost" id="btn-toggle-loops" title="Toggle P-V and F-V Loops">Loops</button>
+          </div>
+        </div>
+
+        <!-- Hold / Maneuver Readout Banner -->
+        <div class="vent-hold-banner hidden" id="vent-hold-banner"></div>
+
+        <!-- Vent Body: Scalars + Loops + Right Telemetry Column -->
+        <div class="vent-main">
+          <div class="vent-waves-col">
+            <div class="vent-scalars" id="vent-scalars">
+              <div class="vent-wave-row">
+                <div class="trace-overlay">
+                  <span class="trace-tag c-paw">Paw (cmH₂O)</span>
+                  <span class="trace-sub" id="vent-paw-scale">0–45</span>
+                </div>
+                <canvas id="canvas-paw"></canvas>
+              </div>
+              <div class="vent-wave-row">
+                <div class="trace-overlay">
+                  <span class="trace-tag c-flow">Flow (L/min)</span>
+                  <span class="trace-sub">-60 to +60</span>
+                </div>
+                <canvas id="canvas-flow"></canvas>
+              </div>
+              <div class="vent-wave-row">
+                <div class="trace-overlay">
+                  <span class="trace-tag c-vol">Volume (mL)</span>
+                  <span class="trace-sub">0–750</span>
+                </div>
+                <canvas id="canvas-vol"></canvas>
+              </div>
+            </div>
+
+            <!-- Toggleable Loops Drawer -->
+            <div class="vent-loops hidden" id="vent-loops">
+              <div class="loop-box">
+                <div class="trace-overlay"><span class="trace-tag c-paw">P–V Loop</span></div>
+                <canvas id="canvas-pv-loop"></canvas>
+              </div>
+              <div class="loop-box">
+                <div class="trace-overlay"><span class="trace-tag c-flow">F–V Loop</span></div>
+                <canvas id="canvas-fv-loop"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Ventilator Telemetry Sidebar -->
+          <div class="vent-metrics-col">
+            <div class="vm-card">
+              <span class="vm-lbl">Ppeak</span>
+              <strong class="vm-val c-paw" id="vent-ppeak">21</strong>
+              <span class="vm-unit">cmH₂O</span>
+            </div>
+            <div class="vm-card">
+              <span class="vm-lbl">Pplat / ΔP</span>
+              <strong class="vm-val c-paw" id="vent-pplat">16 / 11</strong>
+              <span class="vm-unit">cmH₂O</span>
+            </div>
+            <div class="vm-card">
+              <span class="vm-lbl">PEEP / Auto</span>
+              <strong class="vm-val c-cyan" id="vent-peep-tot">5 / 0.0</strong>
+              <span class="vm-unit">cmH₂O</span>
+            </div>
+            <div class="vm-card">
+              <span class="vm-lbl">Vte</span>
+              <strong class="vm-val c-vol" id="vent-vte">480</strong>
+              <span class="vm-unit">mL</span>
+            </div>
+            <div class="vm-card">
+              <span class="vm-lbl">MVe</span>
+              <strong class="vm-val c-vol" id="vent-mve">6.7</strong>
+              <span class="vm-unit">L/min</span>
+            </div>
+            <div class="vm-card">
+              <span class="vm-lbl">RRtot / I:E</span>
+              <strong class="vm-val c-flow" id="vent-rr-ie">14 · 1:2.3</strong>
+              <span class="vm-unit" id="vent-rsbi-line">Cstat 55 · Raw 8</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom Ventilator Control Dials -->
+        <div class="vent-controls-bar" id="vent-controls-bar">
+          <!-- Populated dynamically based on selected Vent Mode -->
+        </div>
+
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- PANEL C: FACULTY CONTROL CONSOLE (TABBED)                        -->
+      <!-- ================================================================ -->
+      <aside class="faculty-pane" id="faculty-pane" aria-label="Faculty Control Console">
+        <div class="faculty-header">
+          <div>
+            <div class="fh-title">Faculty Console</div>
+            <div class="fh-sub" id="faculty-scenario-name">Scenario: Normal Post-Op Lungs</div>
+          </div>
+          <div class="fh-actions">
+            <button type="button" class="btn btn-xs btn-secondary" id="btn-popout-monitor" title="Open synced participant display in a new browser tab">Popout &#8599;</button>
+            <button type="button" class="btn btn-xs btn-primary" id="btn-faculty-qr">QR / Sync</button>
+          </div>
+        </div>
+
+        <div class="faculty-tabs" id="faculty-tabs">
+          <button type="button" class="ftab active" data-tab="scenarios">Scenarios</button>
+          <button type="button" class="ftab" data-tab="drugs">Drugs</button>
+          <button type="button" class="ftab" data-tab="monitor">Monitor</button>
+          <button type="button" class="ftab" data-tab="debrief">Debrief</button>
+        </div>
+
+        <!-- TAB 1: ICU SCENARIOS -->
+        <div class="faculty-tab-body" id="tab-scenarios">
+          <div class="ctrl-section">
+            <div class="ctrl-head">
+              <span>Transition Speed</span>
+              <div class="trend-pills" id="trend-speed-pills">
+                <button type="button" class="mini-pill active" data-sec="0">Instant</button>
+                <button type="button" class="mini-pill" data-sec="15">15s</button>
+                <button type="button" class="mini-pill" data-sec="30">30s</button>
+                <button type="button" class="mini-pill" data-sec="60">60s</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="ctrl-section hidden" id="scenario-intervention-box">
+            <div class="ctrl-head"><span>Bedside Crisis Intervention</span></div>
+            <button type="button" class="btn btn-accent btn-block" id="btn-scenario-intervention"></button>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-head"><span>Predefined ICU Scenarios</span></div>
+            <div class="scenario-grid" id="scenario-grid"></div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-head"><span>Direct Lung &amp; Patient Mechanics</span></div>
+            <label class="slider-row">
+              <span>Lung Compliance (Crs) <strong id="lbl-mech-crs">55 mL/cmH₂O</strong></span>
+              <input type="range" id="rng-mech-crs" min="15" max="90" step="1" value="55" />
+            </label>
+            <label class="slider-row">
+              <span>Airway Resistance (Raw) <strong id="lbl-mech-raw">8 cmH₂O/L/s</strong></span>
+              <input type="range" id="rng-mech-raw" min="4" max="38" step="1" value="8" />
+            </label>
+            <label class="slider-row">
+              <span>Pulmonary Shunt Fraction <strong id="lbl-mech-shunt">8%</strong></span>
+              <input type="range" id="rng-mech-shunt" min="3" max="55" step="1" value="8" />
+            </label>
+            <label class="slider-row">
+              <span>Patient Spontaneous Drive <strong id="lbl-mech-drive">14 /min</strong></span>
+              <input type="range" id="rng-mech-drive" min="0" max="36" step="1" value="14" />
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB 2: ICU PHARMACOLOGY & CUSTOM DRUG BUILDER -->
+        <div class="faculty-tab-body hidden" id="tab-drugs">
+          <div class="drug-effects-bar" id="drug-effects-summary">
+            <span class="de-title">NET DRUG EFFECT</span>
+            <span class="de-vals" id="drug-effects-vals">Baseline (no active meds)</span>
+          </div>
+          <div class="ctrl-section">
+            <div class="ctrl-head">
+              <span>Continuous IV Infusion Pumps</span>
+              <button type="button" class="btn btn-xs btn-danger-outline" id="btn-stop-all-pumps">Stop All</button>
+            </div>
+            <div class="infusion-list" id="infusion-list"></div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-head"><span>Stat IV Boluses &amp; Rescue Meds</span></div>
+            <div class="bolus-grid" id="bolus-grid"></div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-head">
+              <span>Custom ICU Drug Designer</span>
+              <button type="button" class="btn btn-xs btn-primary" id="btn-toggle-custom-drug">+ Add Custom Drug</button>
+            </div>
+            <div class="custom-drug-list" id="custom-drug-list"></div>
+
+            <form id="custom-drug-form" class="custom-drug-form hidden">
+              <div class="form-grid-2">
+                <label class="mini-field">Drug Name
+                  <input type="text" id="cd-name" placeholder="e.g. Ketamine" required />
+                </label>
+                <label class="mini-field">Delivery
+                  <select id="cd-type">
+                    <option value="bolus">Stat Bolus</option>
+                    <option value="infusion">IV Infusion</option>
+                  </select>
+                </label>
+              </div>
+              <div class="form-grid-2">
+                <label class="mini-field">Dose / Unit Label
+                  <input type="text" id="cd-dose" placeholder="e.g. 50 mg IV" required />
+                </label>
+                <label class="mini-field">Duration (sec, bolus)
+                  <input type="number" id="cd-duration" value="120" min="15" max="600" />
+                </label>
+              </div>
+              <div class="delta-grid">
+                <label class="mini-field">Δ HR (bpm)<input type="number" id="cd-hr" value="15" step="1" /></label>
+                <label class="mini-field">Δ SBP (mmHg)<input type="number" id="cd-sbp" value="18" step="1" /></label>
+                <label class="mini-field">Δ Raw (cmH₂O)<input type="number" id="cd-raw" value="-4" step="1" /></label>
+                <label class="mini-field">Δ Crs (mL)<input type="number" id="cd-crs" value="0" step="1" /></label>
+                <label class="mini-field">Δ Resp Drive<input type="number" id="cd-drive" value="0" step="1" /></label>
+                <label class="mini-field">Δ HCO₃⁻<input type="number" id="cd-hco3" value="0" step="0.5" /></label>
+                <label class="mini-field">Δ Lactate<input type="number" id="cd-lac" value="0" step="0.2" /></label>
+                <label class="mini-field">Δ Shunt (%)<input type="number" id="cd-shunt" value="0" step="1" /></label>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-xs btn-primary">Save Drug</button>
+                <button type="button" class="btn btn-xs btn-ghost" id="btn-cancel-custom-drug">Cancel</button>
+              </div>
+            </form>
+          </div>
+        </div>
+
+        <!-- TAB 3: MONITOR OVERRIDES, RHYTHMS, IBP & MODULES -->
+        <div class="faculty-tab-body hidden" id="tab-monitor">
+          <div class="ctrl-section">
+            <div class="ctrl-head"><span>Cardiac Rhythm (Lead II)</span></div>
+            <div class="rhythm-grid" id="rhythm-grid"></div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-head"><span>Monitoring Modules</span></div>
+            <div class="module-toggles" id="module-toggles"></div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-head">
+              <span>IBP Arterial Line (ICU)</span>
+              <button type="button" class="btn btn-xs btn-secondary" id="btn-faculty-zero-ibp">Zero Line</button>
+            </div>
+            <div class="form-grid-2">
+              <label class="mini-field">Waveform Damping
+                <select id="sel-ibp-damping">
+                  <option value="normal">Normal</option>
+                  <option value="overdamped">Overdamped (Blunted)</option>
+                  <option value="underdamped">Underdamped (Whip)</option>
+                  <option value="high_ppv">High PPV (Hypovolemia)</option>
+                  <option value="line_off">Line Off / Clotted</option>
+                </select>
+              </label>
+              <label class="mini-field">Pressure Scale
+                <select id="sel-ibp-scale">
+                  <option value="120">0–120 mmHg</option>
+                  <option value="180" selected>0–180 mmHg</option>
+                  <option value="240">0–240 mmHg</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-head">
+              <span>Direct Vital Overrides</span>
+              <span class="hint-tag" id="override-hint">Auto-Coupled</span>
+            </div>
+            <label class="slider-row"><span>Heart Rate <strong id="lbl-ov-hr">78 bpm</strong></span><input type="range" id="rng-ov-hr" min="0" max="220" value="78" /></label>
+            <label class="slider-row"><span>SpO₂ <strong id="lbl-ov-spo2">98%</strong></span><input type="range" id="rng-ov-spo2" min="50" max="100" value="98" /></label>
+            <label class="slider-row"><span>Systolic BP <strong id="lbl-ov-sbp">122 mmHg</strong></span><input type="range" id="rng-ov-sbp" min="40" max="230" value="122" /></label>
+            <label class="slider-row"><span>Diastolic BP <strong id="lbl-ov-dbp">76 mmHg</strong></span><input type="range" id="rng-ov-dbp" min="20" max="140" value="76" /></label>
+            <label class="slider-row"><span>EtCO₂ <strong id="lbl-ov-etco2">38 mmHg</strong></span><input type="range" id="rng-ov-etco2" min="0" max="90" value="38" /></label>
+            <label class="slider-row"><span>CVP <strong id="lbl-ov-cvp">7 mmHg</strong></span><input type="range" id="rng-ov-cvp" min="0" max="25" value="7" /></label>
+            <label class="slider-row"><span>Core Temp <strong id="lbl-ov-temp">36.8°C</strong></span><input type="range" id="rng-ov-temp" min="32.0" max="41.5" step="0.1" value="36.8" /></label>
+            <div class="form-row-inline">
+              <label class="mini-field">Capnogram Shape
+                <select id="sel-capno-shape">
+                  <option value="auto">Auto (Follows Raw)</option>
+                  <option value="normal">Normal Square</option>
+                  <option value="sharkfin">Shark-Fin (Bronchospasm)</option>
+                  <option value="apnea">Flatline / Apnea</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="ctrl-section">
+            <div class="ctrl-head">
+              <span>Saved Snapshots</span>
+              <button type="button" class="btn btn-xs btn-secondary" id="btn-save-snapshot">+ Save State</button>
+            </div>
+            <div class="snapshot-list" id="snapshot-list">
+              <div class="empty-hint">No snapshots saved yet.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 4: DEBRIEF TIMELINE -->
+        <div class="faculty-tab-body hidden" id="tab-debrief">
+          <div class="ctrl-section">
+            <div class="ctrl-head">
+              <span>Simulation Debrief Log</span>
+              <div class="btn-group">
+                <button type="button" class="btn btn-xs btn-secondary" id="btn-export-log">Export .txt</button>
+                <button type="button" class="btn btn-xs btn-ghost" id="btn-clear-log">Clear</button>
+              </div>
+            </div>
+            <div class="debrief-note-row">
+              <input type="text" id="debrief-note-input" placeholder="Add instructor timestamp note..." />
+              <button type="button" class="btn btn-xs btn-primary" id="btn-add-note">Log</button>
+            </div>
+            <div class="debrief-log" id="debrief-log"></div>
+          </div>
+        </div>
+
+      </aside>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MODAL: QR CODE & WIRELESS SYNC                                         -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop hidden" id="qr-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Share &amp; Wireless Tablet Sync</h3>
+        <button type="button" class="icon-close" data-close="qr-modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="sync-engine-picker">
+          <button type="button" class="engine-btn active" data-engine="webrtc">
+            <strong>1. WebRTC (Zero-DB)</strong>
+            <small>Direct peer-to-peer · No setup</small>
+          </button>
+          <button type="button" class="engine-btn" data-engine="firebase">
+            <strong>2. Firebase Cloud</strong>
+            <small>Hospital Wi-Fi &amp; 50+ tablets</small>
+          </button>
+          <button type="button" class="engine-btn" data-engine="local">
+            <strong>3. Local Tab Only</strong>
+            <small>Same PC / Classroom Projector</small>
+          </button>
+        </div>
+
+        <div class="qr-target-row">
+          <span>Student Tablet Opens As:</span>
+          <div class="segmented-control" id="qr-view-picker">
+            <button type="button" class="seg-btn active" data-qrview="split">Split</button>
+            <button type="button" class="seg-btn" data-qrview="monitor">Monitor</button>
+            <button type="button" class="seg-btn" data-qrview="vent">Vent</button>
+          </div>
+        </div>
+
+        <div class="qr-display-area">
+          <div class="qr-box" id="qr-canvas-container"></div>
+          <div class="qr-meta">
+            <div class="qr-code-big">
+              <span>JOIN CODE</span>
+              <strong id="qr-session-code">------</strong>
+            </div>
+            <div class="qr-status-line" id="qr-sync-status">Ready to pair</div>
+            <div class="qr-link-box">
+              <input type="text" id="qr-share-url" readonly />
+              <button type="button" class="btn btn-xs btn-primary" id="btn-copy-share-url">Copy</button>
+            </div>
+          </div>
+        </div>
+        <p class="modal-footnote" id="firebase-config-note">
+          To use Firebase Cloud, add your 6-line <code>FIREBASE_CONFIG</code> inside <code>js/config.js</code> and enable Cloud Firestore.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================== -->
+  <!-- MODAL: ABOUT & TEACHING GUIDE                                          -->
+  <!-- ====================================================================== -->
+  <div class="modal-backdrop hidden" id="about-modal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>About Enesthesia ICU Suite</h3>
+        <button type="button" class="icon-close" data-close="about-modal">&times;</button>
+      </div>
+      <div class="modal-body prose-modal">
+        <p><strong>Enesthesia</strong> is a browser-based ICU simulation platform designed for anaesthesia, critical care, and emergency medicine teaching.</p>
+        <ul>
+          <li><strong>Physiological Coupling:</strong> Changes to FiO₂, PEEP, Vt, RR, Pinsp, IV infusions, and rescue boluses dynamically update SpO₂, EtCO₂, arterial blood pressure, PPV, ventilator mechanics, and ABG values.</li>
+          <li><strong>Projector or Multi-Tablet Mode:</strong> Use <em>Popout &#8599;</em> for a second display on the same computer, or share the QR code via <strong>WebRTC</strong> (zero database) or <strong>Firebase Cloud</strong> (best for institutional Wi-Fi).</li>
+          <li><strong>Modular Static Files:</strong> Separated cleanly into <code>index.html</code>, <code>css/</code>, and <code>js/</code> so you can customize scenarios, drugs, or styling easily and host for free on Cloudflare Pages, Netlify, or GitHub Pages.</li>
+        </ul>
+        <p class="disclaimer-box"><strong>Simulation Only · Not for Clinical Use.</strong> All physiological relationships and drug responses are simplified educational models and must never be used for patient care.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast hidden" id="toast"></div>
+</body>
+</html>
